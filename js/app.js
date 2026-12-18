@@ -187,8 +187,10 @@ function showStart() {
       <li>If it has a separate Bluetooth module, plug it in.</li>
       <li>Tap <b>Connect</b> and pick the controller from the list.</li>
     </ol>
-    <button class="btn primary big" id="connect">Connect</button>
-    <button class="btn link" id="all">My controller isn't in the list</button>`,
+    <div class="bottom-actions">
+      <button class="btn link" id="all">My controller isn't in the list</button>
+      <button class="btn primary big" id="connect">Connect</button>
+    </div>`,
   { connect: () => connect(false), all: () => connect(true) });
 }
 
@@ -233,8 +235,7 @@ function showRole(robot) {
   render(`
     <h1 class="compact">${esc(robot.name.replace(' robot', ''))}: which motor?</h1>
     <div class="pick-row">
-      ${roles.map(([id, r]) => `<button class="btn pick" id="role-${id}">${esc(r.name)}
-        <small>${esc(r.blurb || '')}</small></button>`).join('')}
+      ${roles.map(([id, r]) => `<button class="btn pick" id="role-${id}">${esc(r.name)}</button>`).join('')}
     </div>
     <button class="btn link" id="back">Back</button>`,
   {
@@ -594,6 +595,8 @@ async function showSaveSettings() {
 // ---- start --------------------------------------------------------------------------------------
 async function init() {
   if (DEMO) $('demo-badge').hidden = false;
+  // Technical log is hidden; open the app with ?debug to see it on screen.
+  if (params.has('debug')) $('logbox').hidden = false;
   log(`App start. ${DEMO ? 'Demo mode. ' : ''}${navigator.userAgent}`);
   if (!DEMO && !('bluetooth' in navigator)) return showNoBle('missing');
   if (!(await Transport.isAvailable())) return showNoBle('off');

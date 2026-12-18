@@ -20,7 +20,6 @@ export const ROBOTS = [
     roles: {
       drive: {
         name: 'Drive motor',
-        blurb: 'Moves the tracks. Has motor sensors.',
         kind: 'drive',
         detection: LARGE_OUTRUNNER,
         requireHalls: true,
@@ -42,7 +41,6 @@ export const ROBOTS = [
       },
       actuator: {
         name: 'Linear actuator',
-        blurb: 'Raises and lowers the blade. Brushed motor.',
         kind: 'settings',
         // Brushed DC. Ramping times and current limits are deliberately NOT touched.
         mcconf: {
@@ -62,7 +60,6 @@ export const ROBOTS = [
     roles: {
       drive: {
         name: 'Drive motor',
-        blurb: 'Drives the robot. Has motor sensors.',
         kind: 'drive',
         detection: LARGE_OUTRUNNER,
         requireHalls: true,
@@ -81,7 +78,6 @@ export const ROBOTS = [
       },
       turn: {
         name: 'Turn motor',
-        blurb: 'Steers the robot. Brushed motor.',
         kind: 'settings',
         mcconf: {
           motor_type: MOTOR_TYPE.DC,
