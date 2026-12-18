@@ -18,6 +18,9 @@ const DIRECTION_TEST = { duty: -0.10, ms: 1500 };
 // Cow drive motors (Cutter and Horse differ in motor size and current limits).
 // Controlled over UART: no remote input setup. Ramping times are left as
 // they are (UART doesn't use them).
+// Battery current max/min: deliberately NOT set here. Motor detection resets
+// them to the controller's hardware default (e.g. 250 A on a 75_300_R2), and
+// that default is what we want (agreed with Paul/David).
 function cowDrive({ motor, max, brake }) {
   return {
     name: 'Drive motor',
