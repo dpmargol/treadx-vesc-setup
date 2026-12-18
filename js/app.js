@@ -15,6 +15,8 @@ const params = new URLSearchParams(location.search);
 const DEMO = params.has('demo');
 const Transport = DEMO ? DemoTransport : WebBleTransport;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// How long Bluefy's own "connected" pop-up stays up (measured roughly; adjust if needed).
+const BLUEFY_POPUP_MS = 3000;
 
 // ---- staff log -----------------------------------------------------------------
 const logEl = $('log');
@@ -73,10 +75,19 @@ async function connect(showAll) {
   try {
     busy('Pick your controller from the list…');
     const { deviceName } = await S.transport.connect({ showAll });
+    const connectedAt = Date.now();
     busy('Talking to the controller…');
     S.fw = await S.client.getFirmwareVersion();
     S.deviceName = deviceName;
     log(`Firmware ${S.fw.version}, hardware "${S.fw.hwName}", ID ${S.fw.uuid ?? '?'}` + (S.fw.fwName ? `, build "${S.fw.fwName}"` : ''));
+    // Bluefy (iPhone) shows its own "connected" pop-up over the middle of the
+    // screen for a few seconds. Show our own "Connected" screen until it has
+    // gone, so it never covers buttons.
+    if (isIOS && !DEMO) {
+      render(`<div class="result ok" style="margin-top:20px">✓ Connected</div>
+        <p class="center">${esc(S.fw.hwName || 'Controller')} · firmware ${esc(S.fw.version)}</p>`);
+      await sleep(Math.max(0, BLUEFY_POPUP_MS - (Date.now() - connectedAt)));
+    }
     showHome();
   } catch (e) {
     log(`Error: ${e.name}: ${e.message}`);
