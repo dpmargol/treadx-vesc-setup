@@ -10,17 +10,19 @@ import { MOTOR_TYPE, APP_USE, PPM_CTRL, UAVCAN_RAW_MODE } from './vesc/commands.
 
 // VESC Tool motor wizard → "Large Outrunner (~2000 g)", run detection without CAN.
 const LARGE_OUTRUNNER = { maxPowerLoss: 400, openloopErpm: 700, sensorlessErpm: 4000, motorPoles: 14, detectCan: false };
+// VESC Tool motor wizard → "Medium Inrunner (~750 g)", run detection without CAN.
+const MEDIUM_INRUNNER = { maxPowerLoss: 140, openloopErpm: 1400, sensorlessErpm: 4000, motorPoles: 4, detectCan: false };
 // Spin in reverse at this duty cycle for this long.
 const DIRECTION_TEST = { duty: -0.10, ms: 1500 };
 
-// Cow drive motors (Cutter and Horse differ only in current limits).
+// Cow drive motors (Cutter and Horse differ in motor size and current limits).
 // Controlled over UART: no remote input setup. Ramping times are left as
 // they are (UART doesn't use them).
-function cowDrive({ max, brake }) {
+function cowDrive({ motor, max, brake }) {
   return {
     name: 'Drive motor',
     kind: 'drive',
-    detection: LARGE_OUTRUNNER,
+    detection: motor,
     requireHalls: true,
     directionTest: DIRECTION_TEST,
     joystick: false,
@@ -81,7 +83,7 @@ export const ROBOTS = [
     id: 'cow-cutter',
     name: 'Cow Cutter',
     roles: {
-      drive: cowDrive({ max: 60, brake: -60 }),
+      drive: cowDrive({ motor: LARGE_OUTRUNNER, max: 60, brake: -60 }),
       turn: {
         name: 'Turn motor',
         kind: 'settings',
@@ -99,7 +101,7 @@ export const ROBOTS = [
     id: 'cow-horse',
     name: 'Cow Horse',
     roles: {
-      drive: cowDrive({ max: 65, brake: -70 }),
+      drive: cowDrive({ motor: MEDIUM_INRUNNER, max: 65, brake: -70 }),
     },
   },
 ];

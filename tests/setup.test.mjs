@@ -152,7 +152,13 @@ test('Cow Horse: drive only, 65 A / -70 A, UART', async () => {
   const horse = ROBOTS.find((r) => r.id === 'cow-horse');
   assert.deepEqual(Object.keys(horse.roles), ['drive']);
   const { c } = await demo('fw=6.06');
-  await detectMotor(c, horse.roles.drive, await c.getFirmwareVersion(), () => {});
+  let sent;
+  const orig = c.detectApplyAllFoc.bind(c);
+  c.detectApplyAllFoc = (a) => { sent = a; return orig(a); };
+  const mcAfter = await detectMotor(c, horse.roles.drive, await c.getFirmwareVersion(), () => {});
+  // VESC Tool "Medium Inrunner (~750 g)" preset
+  assert.deepEqual([sent.maxPowerLoss, sent.openloopErpm, sent.sensorlessErpm, sent.detectCan], [140, 1400, 4000, false]);
+  assert.equal(mcAfter.get('si_motor_poles'), 4);
   const res = await writeDriveSettings(c, horse.roles.drive, { invert: false, pulses: null }, quiet);
   assert.equal(res.mc.get('l_current_max'), 65);
   assert.equal(res.mc.get('l_current_min'), -70);
