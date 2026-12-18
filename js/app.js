@@ -6,7 +6,7 @@ import { VescClient, VescTimeoutError } from './vesc/client.js';
 import { UnsupportedConfigError, supportedFirmware } from './vesc/config.js';
 import { ROBOTS, KEY_MCCONF, KEY_APPCONF, describe } from './profiles.js';
 import {
-  SetupError, runActuator, detectMotor, hallsFound, spinReverse,
+  SetupError, runSettingsOnly, detectMotor, hallsFound, spinReverse,
   preparePpmReading, writeDriveSettings,
 } from './setup.js';
 
@@ -227,13 +227,13 @@ function showRole(robot) {
     <h1>What does this controller run?</h1>
     <p class="sub">${esc(robot.name)}</p>
     ${roles.map(([id, r]) => `<button class="btn choice" id="role-${id}">${esc(r.name)}
-      <small>${r.kind === 'drive' ? 'Moves the tracks. Has motor sensors.' : 'Raises and lowers the blade. Brushed motor.'}</small></button>`).join('')}
+      <small>${esc(r.blurb || '')}</small></button>`).join('')}
     <button class="btn link" id="back">Back</button>`,
   {
     ...Object.fromEntries(roles.map(([id, r]) => [`role-${id}`, () => {
       S.role = r;
       if (r.kind === 'drive') showDriveSafety();
-      else showActuatorConfirm();
+      else showSettingsConfirm();
     }])),
     back: showHome,
   });
@@ -267,35 +267,39 @@ function showDone(mc, app, keysMc, keysApp) {
     <button class="btn primary big" id="next">Set up another controller</button>
     <button class="btn link" id="menu">Back to menu</button>`,
   {
+    // Straight to the Bluetooth list for the next controller (same tap).
     next: async () => {
       await safeDisconnect();
-      showStart();
+      connect(false);
     },
     menu: showHome,
   });
 }
 
-// ---- Linear actuator --------------------------------------------------------------------
-function showActuatorConfirm() {
+// ---- Settings only (linear actuator, Cow turn motor) -----------------------------------------
+const changeList = (role) => [...Object.entries(role.mcconf), ...Object.entries(role.appconf)]
+  .map(([k, v]) => describe(k, v)).map(([l, v]) => `<li>${esc(l)}: <b>${esc(v)}</b></li>`).join('');
+
+function showSettingsConfirm() {
+  const role = S.role;
   render(`
-    <h1>Linear actuator</h1>
+    <h1>${esc(role.name)}</h1>
+    <p class="sub">${esc(S.robot.name)}</p>
     <p>This will set:</p>
-    <ul class="steps">
-      <li>Motor type: <b>DC (brushed)</b></li>
-      <li>Remote input: <b>PPM</b>, control type <b>Duty cycle</b></li>
-      <li>UAVCAN raw throttle mode: <b>Duty cycle</b></li>
-    </ul>
-    <p class="hint">Ramping times, current limits and everything else are left as they are. The motor will not move.</p>
+    <ul class="steps">${changeList(role)}</ul>
+    <p class="hint">Everything else is left as it is. The motor will not move.</p>
     <button class="btn primary big" id="go">Start setup</button>
     <button class="btn link" id="back">Back</button>`,
   {
     go: () => guarded(async () => {
-      const steps = ['Saving motor settings', 'Saving remote settings', 'Checked ✓'];
+      const steps = ['Saving motor settings', 'Saving app settings', 'Checked ✓'];
       const step = progressScreen('Setting up…', steps);
-      const { mc, app } = await runActuator(S.client, S.role, { step, log });
+      const { mc, app } = await runSettingsOnly(S.client, role, { step, log });
       await sleep(400);
-      showDone(mc, app, ['motor_type', 'l_current_max', 'l_current_min'],
-        ['app_to_use', 'uavcan_raw_mode', 'app_ppm_conf.ctrl_type', 'app_ppm_conf.ramp_time_pos', 'app_ppm_conf.ramp_time_neg']);
+      // Show what we set, plus the ramps on PPM controllers (to show they were left alone).
+      const appKeys = Object.keys(role.appconf);
+      if ('app_ppm_conf.ctrl_type' in role.appconf) appKeys.push('app_ppm_conf.ramp_time_pos', 'app_ppm_conf.ramp_time_neg');
+      showDone(mc, app, ['motor_type', 'l_current_max', 'l_current_min'], appKeys);
     }),
     back: () => showRole(S.robot),
   });
@@ -311,7 +315,10 @@ function showDriveSafety() {
     <p class="hint">Next: the app detects the motor. It will make noises and spin for up to a minute.</p>
     <button class="btn primary big" id="ok">OK — it's clear</button>
     <button class="btn link" id="cancel">Cancel</button>`,
-  { ok: runDetection, cancel: () => showRole(S.robot) });
+  {
+    ok: () => { drive.pulses = null; runDetection(); },
+    cancel: () => showRole(S.robot),
+  });
 }
 
 function runDetection() {
@@ -330,7 +337,8 @@ function runDetection() {
     try {
       const mc = await detectMotor(S.client, S.role, S.fw, log);
       drive.invertBefore = mc.get('m_invert_direction');
-      showHallResult(hallsFound(mc));
+      if (S.role.requireHalls) showHallResult(hallsFound(mc));
+      else showDirectionIntro();
     } finally {
       clearInterval(timer);
     }
@@ -359,17 +367,17 @@ function showHallResult(ok) {
 function showDirectionIntro() {
   render(`
     <h1>Direction check</h1>
-    <p>The track will move for about 1 second. Watch which way it goes.</p>
+    <p>The motor will turn for about 1 second. Watch which way the robot would move.</p>
     <button class="btn primary big" id="spin">Spin the motor</button>`,
   { spin: doSpin });
 }
 
 function doSpin() {
   guarded(async () => {
-    busy('Spinning…', 'Watch the track.');
+    busy('Spinning…', 'Watch which way it moves.');
     await spinReverse(S.client, S.role, log);
     render(`
-      <h1>Did the track move FORWARD?</h1>
+      <h1>Did it move FORWARD?</h1>
       <div class="row2">
         <button class="btn big big-yes" id="yes">Yes</button>
         <button class="btn big big-no" id="no">No</button>
@@ -377,11 +385,16 @@ function doSpin() {
       <button class="btn link" id="again">I didn't see — spin again</button>`,
     {
       // As dictated: reverse spin moved the track forward → leave direction; otherwise invert.
-      yes: () => { drive.invert = !!drive.invertBefore; log('Direction: forward → leave as is'); showJoystick(); },
-      no: () => { drive.invert = !drive.invertBefore; log('Direction: not forward → flip'); showJoystick(); },
+      yes: () => { drive.invert = !!drive.invertBefore; log('Direction: forward → leave as is'); afterDirection(); },
+      no: () => { drive.invert = !drive.invertBefore; log('Direction: not forward → flip'); afterDirection(); },
       again: doSpin,
     });
   }, showHome);
+}
+
+function afterDirection() {
+  if (S.role.joystick) showJoystick();
+  else saveDrive();
 }
 
 // ---- joystick calibration ----
@@ -486,11 +499,13 @@ function joystickCenter(min, max) {
 
 function saveDrive() {
   guarded(async () => {
-    const steps = ['Saving motor settings', 'Saving remote settings', 'Checked ✓'];
+    const steps = ['Saving motor settings', 'Saving app settings', 'Checked ✓'];
     const step = progressScreen('Saving settings…', steps);
     const { mc, app } = await writeDriveSettings(S.client, S.role, drive, { step, log });
     await sleep(400);
-    showDone(mc, app);
+    const appKeys = Object.keys(S.role.appconf);
+    if (S.role.joystick) appKeys.push('app_ppm_conf.pulse_start', 'app_ppm_conf.pulse_center', 'app_ppm_conf.pulse_end');
+    showDone(mc, app, KEY_MCCONF, appKeys);
   }, showHome);
 }
 

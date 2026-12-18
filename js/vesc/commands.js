@@ -21,7 +21,7 @@ export const COMM = {
 
 export const MOTOR_TYPE = { BLDC: 0, DC: 1, FOC: 2 };
 export const FOC_SENSOR_MODE = { SENSORLESS: 0, ENCODER: 1, HALL: 2 };
-export const APP_USE = { NONE: 0, PPM: 1 };
+export const APP_USE = { NONE: 0, PPM: 1, UART: 3 };
 export const PPM_CTRL = { NONE: 0, DUTY: 4 };
 export const UAVCAN_RAW_MODE = { CURRENT: 0, CURRENT_NO_REV_BRAKE: 1, DUTY: 2 };
 

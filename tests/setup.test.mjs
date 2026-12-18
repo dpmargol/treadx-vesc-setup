@@ -5,7 +5,7 @@ import { LAYOUTS } from '../js/vesc/layouts.js';
 import { VescClient } from '../js/vesc/client.js';
 import { DemoTransport } from '../js/transport/demo.js';
 import { ROBOTS } from '../js/profiles.js';
-import { runActuator, detectMotor, hallsFound, preparePpmReading, writeDriveSettings, SetupError } from '../js/setup.js';
+import { runSettingsOnly, detectMotor, hallsFound, preparePpmReading, writeDriveSettings, SetupError } from '../js/setup.js';
 
 const blank = (ver, kind) => {
   const l = LAYOUTS[ver][kind];
@@ -55,7 +55,7 @@ test('unknown signature or size is refused', () => {
   assert.throws(() => new ConfigBlob('mcconf', blank('6.06', 'mcconf').subarray(0, 100)), UnsupportedConfigError);
 });
 
-const role = (k) => ROBOTS[0].roles[k];
+const role = (k, robot = 'plow') => ROBOTS.find((r) => r.id === robot).roles[k];
 const quiet = { step() {}, log() {} };
 const demo = async (opts = '') => {
   const t = new DemoTransport({ options: new URLSearchParams('fast&' + opts) });
@@ -68,7 +68,7 @@ for (const fw of Object.keys(LAYOUTS)) {
     const { t, c } = await demo(`fw=${fw}`);
     const rampsBefore = [t.app.get('app_ppm_conf.ramp_time_pos'), t.app.get('app_ppm_conf.ramp_time_neg')];
     const currentBefore = t.mc.get('l_current_max');
-    const { mc, app } = await runActuator(c, role('actuator'), quiet);
+    const { mc, app } = await runSettingsOnly(c, role('actuator'), quiet);
     assert.equal(mc.get('motor_type'), 1);
     assert.equal(app.get('app_to_use'), 1);
     assert.equal(app.get('app_ppm_conf.ctrl_type'), 4);
@@ -118,5 +118,32 @@ test('read-back mismatch is caught', async () => {
   const { t, c } = await demo('fw=6.06');
   const origSet = t._handle.bind(t);
   t._handle = (p) => (p[0] === 13 ? t._send([13]) : origSet(p)); // ack but don't store
-  await assert.rejects(runActuator(c, role('actuator'), quiet), SetupError);
+  await assert.rejects(runSettingsOnly(c, role('actuator'), quiet), SetupError);
+});
+
+test('Cow drive: FOC 60/-60, UART + UAVCAN duty, ramps and PPM untouched', async () => {
+  const { t, c } = await demo('fw=6.06');
+  const before = t.app.toObject();
+  const fw = await c.getFirmwareVersion();
+  const mc = await detectMotor(c, role('drive', 'cow'), fw, () => {});
+  assert.ok(hallsFound(mc));
+  const res = await writeDriveSettings(c, role('drive', 'cow'), { invert: false, pulses: null }, quiet);
+  assert.equal(res.mc.get('motor_type'), 2);
+  assert.equal(res.mc.get('l_current_max'), 60);
+  assert.equal(res.mc.get('l_current_min'), -60);
+  assert.equal(res.app.get('app_to_use'), 3);
+  assert.equal(res.app.get('uavcan_raw_mode'), 2);
+  for (const k of ['app_ppm_conf.ramp_time_pos', 'app_ppm_conf.ramp_time_neg', 'app_ppm_conf.ctrl_type', 'app_ppm_conf.pulse_center']) {
+    assert.equal(res.app.get(k), before[k], k);
+  }
+});
+
+test('Cow turn: DC + UART + UAVCAN duty, currents untouched', async () => {
+  const { t, c } = await demo('fw=5.02');
+  const cur = t.mc.get('l_current_max');
+  const { mc, app } = await runSettingsOnly(c, role('turn', 'cow'), quiet);
+  assert.equal(mc.get('motor_type'), 1);
+  assert.equal(mc.get('l_current_max'), cur);
+  assert.equal(app.get('app_to_use'), 3);
+  assert.equal(app.get('uavcan_raw_mode'), 2);
 });

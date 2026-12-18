@@ -33,11 +33,11 @@ async function writeAndVerify(client, kind, changes, log) {
   return back;
 }
 
-// ---- Linear actuator ---------------------------------------------------------
-export async function runActuator(client, role, { step, log }) {
+// ---- Settings only (linear actuator, Cow turn motor) ------------------------
+export async function runSettingsOnly(client, role, { step, log }) {
   step('Saving motor settings');
   const mc = await writeAndVerify(client, 'mcconf', role.mcconf, log);
-  step('Saving remote settings');
+  step('Saving app settings');
   const app = await writeAndVerify(client, 'appconf', role.appconf, log);
   step('Checked ✓');
   return { mc, app };
@@ -126,12 +126,14 @@ export async function preparePpmReading(client, log) {
 export async function writeDriveSettings(client, role, { invert, pulses }, { step, log }) {
   step('Saving motor settings');
   const mc = await writeAndVerify(client, 'mcconf', { ...role.mcconf, m_invert_direction: invert ? 1 : 0 }, log);
-  step('Saving remote settings');
+  step('Saving app settings');
   const app = await writeAndVerify(client, 'appconf', {
     ...role.appconf,
-    'app_ppm_conf.pulse_start': pulses.min,
-    'app_ppm_conf.pulse_center': pulses.center,
-    'app_ppm_conf.pulse_end': pulses.max,
+    ...(pulses ? {
+      'app_ppm_conf.pulse_start': pulses.min,
+      'app_ppm_conf.pulse_center': pulses.center,
+      'app_ppm_conf.pulse_end': pulses.max,
+    } : {}),
   }, log);
   step('Checked ✓');
   return { mc, app };

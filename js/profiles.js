@@ -3,6 +3,16 @@
 
 import { MOTOR_TYPE, APP_USE, PPM_CTRL, UAVCAN_RAW_MODE } from './vesc/commands.js';
 
+// Role kinds:
+//   'drive'    → safety warning, motor detection, Hall check, direction test,
+//                optional joystick calibration, then write settings last.
+//   'settings' → just write settings (motor never moves).
+
+// VESC Tool motor wizard → "Large Outrunner (~2000 g)", run detection without CAN.
+const LARGE_OUTRUNNER = { maxPowerLoss: 400, openloopErpm: 700, sensorlessErpm: 4000, motorPoles: 14, detectCan: false };
+// Spin in reverse at this duty cycle for this long.
+const DIRECTION_TEST = { duty: -0.10, ms: 1500 };
+
 export const ROBOTS = [
   {
     id: 'plow',
@@ -10,12 +20,12 @@ export const ROBOTS = [
     roles: {
       drive: {
         name: 'Drive motor',
+        blurb: 'Moves the tracks. Has motor sensors.',
         kind: 'drive',
-        // VESC Tool motor wizard → "Large Outrunner (~2000 g)", run detection without CAN.
-        detection: { maxPowerLoss: 400, openloopErpm: 700, sensorlessErpm: 4000, motorPoles: 14, detectCan: false },
+        detection: LARGE_OUTRUNNER,
         requireHalls: true,
-        // Direction test: spin in reverse at this duty cycle for this long.
-        directionTest: { duty: -0.10, ms: 1500 },
+        directionTest: DIRECTION_TEST,
+        joystick: true, // calibrate the drive stick on our remote (PPM)
         // Written LAST (detection and input setup would otherwise overwrite them).
         mcconf: {
           motor_type: MOTOR_TYPE.FOC,
@@ -32,7 +42,8 @@ export const ROBOTS = [
       },
       actuator: {
         name: 'Linear actuator',
-        kind: 'actuator',
+        blurb: 'Raises and lowers the blade. Brushed motor.',
+        kind: 'settings',
         // Brushed DC. Ramping times and current limits are deliberately NOT touched.
         mcconf: {
           motor_type: MOTOR_TYPE.DC,
@@ -41,6 +52,43 @@ export const ROBOTS = [
           app_to_use: APP_USE.PPM,
           uavcan_raw_mode: UAVCAN_RAW_MODE.DUTY,
           'app_ppm_conf.ctrl_type': PPM_CTRL.DUTY,
+        },
+      },
+    },
+  },
+  {
+    id: 'cow',
+    name: 'Cow robot',
+    roles: {
+      drive: {
+        name: 'Drive motor',
+        blurb: 'Drives the robot. Has motor sensors.',
+        kind: 'drive',
+        detection: LARGE_OUTRUNNER,
+        requireHalls: true,
+        directionTest: DIRECTION_TEST,
+        joystick: false, // controlled over UART: no remote input setup
+        // Ramping times are left as they are (UART doesn't use them).
+        mcconf: {
+          motor_type: MOTOR_TYPE.FOC,
+          l_current_max: 60,
+          l_current_min: -60,
+        },
+        appconf: {
+          app_to_use: APP_USE.UART,
+          uavcan_raw_mode: UAVCAN_RAW_MODE.DUTY,
+        },
+      },
+      turn: {
+        name: 'Turn motor',
+        blurb: 'Steers the robot. Brushed motor.',
+        kind: 'settings',
+        mcconf: {
+          motor_type: MOTOR_TYPE.DC,
+        },
+        appconf: {
+          app_to_use: APP_USE.UART,
+          uavcan_raw_mode: UAVCAN_RAW_MODE.DUTY,
         },
       },
     },
