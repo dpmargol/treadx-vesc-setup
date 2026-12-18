@@ -95,3 +95,10 @@ h1 { font-size: 26px; line-height: 1.2; margin: 8px 0 18px; }
 .readout b { display: block; font-size: 22px; }
 .readout span { color: var(--muted); font-size: 14px; }
 .timer { text-align: center; color: var(--muted); }
+
+/* Robot / motor pickers: side by side near the top, above Bluefy's
+   "connected" pop-up (which covers the middle of the screen). */
+h1.compact { font-size: 21px; margin: 0 0 4px; }
+.pick-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pick { min-height: 92px; font-size: 19px; padding: 12px 8px; line-height: 1.2; }
+.pick small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; margin-top: 6px; }

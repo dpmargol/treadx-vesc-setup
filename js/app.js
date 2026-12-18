@@ -207,8 +207,10 @@ function showHome() {
   setConn(`${fw.hwName || 'Controller'} · ${fw.version}`);
   render(`
     ${supported ? `
-      <h1>Which robot is this for?</h1>
-      ${ROBOTS.map((r) => `<button class="btn choice" id="robot-${r.id}">${esc(r.name)}</button>`).join('')}
+      <h1 class="compact">Which robot?</h1>
+      <div class="pick-row">
+        ${ROBOTS.map((r) => `<button class="btn pick" id="robot-${r.id}">${esc(r.name.replace(' robot', ''))}</button>`).join('')}
+      </div>
     ` : `
       <p class="warn">Firmware ${esc(fw.version)} isn't supported by this app yet, so it can't change settings on this controller.
       Supported: ${supportedFirmware().join(', ')}. Please contact TreadX.</p>`}
@@ -229,10 +231,11 @@ function showRole(robot) {
   S.robot = robot;
   const roles = Object.entries(robot.roles);
   render(`
-    <h1>What does this controller run?</h1>
-    <p class="sub">${esc(robot.name)}</p>
-    ${roles.map(([id, r]) => `<button class="btn choice" id="role-${id}">${esc(r.name)}
-      <small>${esc(r.blurb || '')}</small></button>`).join('')}
+    <h1 class="compact">${esc(robot.name.replace(' robot', ''))}: which motor?</h1>
+    <div class="pick-row">
+      ${roles.map(([id, r]) => `<button class="btn pick" id="role-${id}">${esc(r.name)}
+        <small>${esc(r.blurb || '')}</small></button>`).join('')}
+    </div>
     <button class="btn link" id="back">Back</button>`,
   {
     ...Object.fromEntries(roles.map(([id, r]) => [`role-${id}`, () => {
