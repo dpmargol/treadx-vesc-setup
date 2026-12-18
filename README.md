@@ -10,7 +10,7 @@ See `CLAUDE.md` for the full brief and milestones.
 - [x] 6. Direction test + joystick (PPM) calibration with live readout.
 - [x] Cow Cutter: drive motor (FOC 60/−60 A, UART, no joystick) and turn motor (DC, UART).
 - [x] Cow Horse: drive motor only (FOC 65/−70 A, UART, no joystick).
-- [x] "Save settings from this controller" (staff) — saves on the phone + download/share JSON.
+- [x] "Save settings from this controller" — only shown with `?debug`; saves on the phone + download/share JSON.
 - [ ] 7. Landing page + QR code.
 
 Milestones 2–6 are tested against a simulated controller (`?demo`) and unit tests,

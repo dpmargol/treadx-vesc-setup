@@ -216,7 +216,7 @@ function showHome() {
     ` : `
       <p class="warn">Firmware ${esc(fw.version)} isn't supported by this app yet, so it can't change settings on this controller.
       Supported: ${supportedFirmware().join(', ')}. Please contact TreadX.</p>`}
-    <button class="btn link" id="save">Save settings from this controller (staff)</button>
+    ${params.has('debug') ? '<button class="btn link" id="save">Save settings from this controller</button>' : ''}
     <button class="btn" id="disc">Disconnect</button>`,
   {
     ...Object.fromEntries(ROBOTS.map((r) => [`robot-${r.id}`, () => showRole(r)])),
