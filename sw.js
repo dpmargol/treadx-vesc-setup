@@ -1,6 +1,6 @@
 // Offline support. Network-first so a new deploy is picked up straight away;
 // the cache is only used when there is no signal (e.g. in a barn or field).
-const CACHE = 'treadx-setup-v7';
+const CACHE = 'treadx-setup-v8';
 const SHELL = [
   './',
   'index.html',

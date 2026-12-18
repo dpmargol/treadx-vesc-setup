@@ -13,10 +13,33 @@ const LARGE_OUTRUNNER = { maxPowerLoss: 400, openloopErpm: 700, sensorlessErpm: 
 // Spin in reverse at this duty cycle for this long.
 const DIRECTION_TEST = { duty: -0.10, ms: 1500 };
 
+// Cow drive motors (Cutter and Horse differ only in current limits).
+// Controlled over UART: no remote input setup. Ramping times are left as
+// they are (UART doesn't use them).
+function cowDrive({ max, brake }) {
+  return {
+    name: 'Drive motor',
+    kind: 'drive',
+    detection: LARGE_OUTRUNNER,
+    requireHalls: true,
+    directionTest: DIRECTION_TEST,
+    joystick: false,
+    mcconf: {
+      motor_type: MOTOR_TYPE.FOC,
+      l_current_max: max,
+      l_current_min: brake,
+    },
+    appconf: {
+      app_to_use: APP_USE.UART,
+      uavcan_raw_mode: UAVCAN_RAW_MODE.DUTY,
+    },
+  };
+}
+
 export const ROBOTS = [
   {
     id: 'plow',
-    name: 'Plow / Dozer robot',
+    name: 'Plow / Dozer',
     roles: {
       drive: {
         name: 'Drive motor',
@@ -55,27 +78,10 @@ export const ROBOTS = [
     },
   },
   {
-    id: 'cow',
-    name: 'Cow robot',
+    id: 'cow-cutter',
+    name: 'Cow Cutter',
     roles: {
-      drive: {
-        name: 'Drive motor',
-        kind: 'drive',
-        detection: LARGE_OUTRUNNER,
-        requireHalls: true,
-        directionTest: DIRECTION_TEST,
-        joystick: false, // controlled over UART: no remote input setup
-        // Ramping times are left as they are (UART doesn't use them).
-        mcconf: {
-          motor_type: MOTOR_TYPE.FOC,
-          l_current_max: 60,
-          l_current_min: -60,
-        },
-        appconf: {
-          app_to_use: APP_USE.UART,
-          uavcan_raw_mode: UAVCAN_RAW_MODE.DUTY,
-        },
-      },
+      drive: cowDrive({ max: 60, brake: -60 }),
       turn: {
         name: 'Turn motor',
         kind: 'settings',
@@ -87,6 +93,13 @@ export const ROBOTS = [
           uavcan_raw_mode: UAVCAN_RAW_MODE.DUTY,
         },
       },
+    },
+  },
+  {
+    id: 'cow-horse',
+    name: 'Cow Horse',
+    roles: {
+      drive: cowDrive({ max: 65, brake: -70 }),
     },
   },
 ];

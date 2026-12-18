@@ -210,8 +210,8 @@ function showHome() {
   render(`
     ${supported ? `
       <h1 class="compact">Which robot?</h1>
-      <div class="pick-row">
-        ${ROBOTS.map((r) => `<button class="btn pick" id="robot-${r.id}">${esc(r.name.replace(' robot', ''))}</button>`).join('')}
+      <div class="pick-row" style="grid-template-columns: repeat(${ROBOTS.length}, 1fr)">
+        ${ROBOTS.map((r) => `<button class="btn pick" id="robot-${r.id}">${esc(r.name)}</button>`).join('')}
       </div>
     ` : `
       <p class="warn">Firmware ${esc(fw.version)} isn't supported by this app yet, so it can't change settings on this controller.
@@ -229,21 +229,25 @@ function showHome() {
   });
 }
 
+function startRole(role) {
+  S.role = role;
+  if (role.kind === 'drive') showDriveSafety();
+  else showSettingsConfirm();
+}
+
 function showRole(robot) {
   S.robot = robot;
   const roles = Object.entries(robot.roles);
+  // Only one motor (e.g. Cow Horse): go straight to it.
+  if (roles.length === 1) return startRole(roles[0][1]);
   render(`
-    <h1 class="compact">${esc(robot.name.replace(' robot', ''))}: which motor?</h1>
+    <h1 class="compact">${esc(robot.name)}: which motor?</h1>
     <div class="pick-row">
       ${roles.map(([id, r]) => `<button class="btn pick" id="role-${id}">${esc(r.name)}</button>`).join('')}
     </div>
     <button class="btn link" id="back">Back</button>`,
   {
-    ...Object.fromEntries(roles.map(([id, r]) => [`role-${id}`, () => {
-      S.role = r;
-      if (r.kind === 'drive') showDriveSafety();
-      else showSettingsConfirm();
-    }])),
+    ...Object.fromEntries(roles.map(([id, r]) => [`role-${id}`, () => startRole(r)])),
     back: showHome,
   });
 }
@@ -310,7 +314,7 @@ function showSettingsConfirm() {
       if ('app_ppm_conf.ctrl_type' in role.appconf) appKeys.push('app_ppm_conf.ramp_time_pos', 'app_ppm_conf.ramp_time_neg');
       showDone(mc, app, ['motor_type', 'l_current_max', 'l_current_min'], appKeys);
     }),
-    back: () => showRole(S.robot),
+    back: () => (Object.keys(S.robot.roles).length > 1 ? showRole(S.robot) : showHome()),
   });
 }
 
@@ -326,7 +330,7 @@ function showDriveSafety() {
     <button class="btn link" id="cancel">Cancel</button>`,
   {
     ok: () => { drive.pulses = null; runDetection(); },
-    cancel: () => showRole(S.robot),
+    cancel: () => (Object.keys(S.robot.roles).length > 1 ? showRole(S.robot) : showHome()),
   });
 }
 

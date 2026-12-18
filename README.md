@@ -8,7 +8,8 @@ See `CLAUDE.md` for the full brief and milestones.
 - [x] 2–4. Read/write motor + app config with read-back check; linear-actuator profile.
 - [x] 5. Drive motor: FOC detection (large outrunner, no CAN) + Hall pass/fail.
 - [x] 6. Direction test + joystick (PPM) calibration with live readout.
-- [x] Cow robot: drive motor (FOC 60/−60 A, UART, no joystick) and turn motor (DC, UART).
+- [x] Cow Cutter: drive motor (FOC 60/−60 A, UART, no joystick) and turn motor (DC, UART).
+- [x] Cow Horse: drive motor only (FOC 65/−70 A, UART, no joystick).
 - [x] "Save settings from this controller" (staff) — saves on the phone + download/share JSON.
 - [ ] 7. Landing page + QR code.
 
@@ -37,7 +38,7 @@ js/vesc/packet.js          VESC framing + CRC16 + stream decoder
 js/vesc/commands.js        command ids + enums, firmware-version parser
 js/vesc/config.js          config blobs: patch fields in place, read-back compare
 js/vesc/layouts.js         GENERATED config layouts per firmware version
-js/profiles.js             robot profiles (Plow, Cow) — add new robots here
+js/profiles.js             robot profiles (Plow, Cow Cutter, Cow Horse) — add new robots here
 js/setup.js                profile steps (detect, Hall check, spin, write+verify)
 js/vesc/client.js          request/response over any transport
 sw.js, manifest.webmanifest, icons/   PWA (Add to Home screen, works offline)

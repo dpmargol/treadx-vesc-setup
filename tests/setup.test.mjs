@@ -125,9 +125,9 @@ test('Cow drive: FOC 60/-60, UART + UAVCAN duty, ramps and PPM untouched', async
   const { t, c } = await demo('fw=6.06');
   const before = t.app.toObject();
   const fw = await c.getFirmwareVersion();
-  const mc = await detectMotor(c, role('drive', 'cow'), fw, () => {});
+  const mc = await detectMotor(c, role('drive', 'cow-cutter'), fw, () => {});
   assert.ok(hallsFound(mc));
-  const res = await writeDriveSettings(c, role('drive', 'cow'), { invert: false, pulses: null }, quiet);
+  const res = await writeDriveSettings(c, role('drive', 'cow-cutter'), { invert: false, pulses: null }, quiet);
   assert.equal(res.mc.get('motor_type'), 2);
   assert.equal(res.mc.get('l_current_max'), 60);
   assert.equal(res.mc.get('l_current_min'), -60);
@@ -141,9 +141,22 @@ test('Cow drive: FOC 60/-60, UART + UAVCAN duty, ramps and PPM untouched', async
 test('Cow turn: DC + UART + UAVCAN duty, currents untouched', async () => {
   const { t, c } = await demo('fw=5.02');
   const cur = t.mc.get('l_current_max');
-  const { mc, app } = await runSettingsOnly(c, role('turn', 'cow'), quiet);
+  const { mc, app } = await runSettingsOnly(c, role('turn', 'cow-cutter'), quiet);
   assert.equal(mc.get('motor_type'), 1);
   assert.equal(mc.get('l_current_max'), cur);
   assert.equal(app.get('app_to_use'), 3);
   assert.equal(app.get('uavcan_raw_mode'), 2);
+});
+
+test('Cow Horse: drive only, 65 A / -70 A, UART', async () => {
+  const horse = ROBOTS.find((r) => r.id === 'cow-horse');
+  assert.deepEqual(Object.keys(horse.roles), ['drive']);
+  const { c } = await demo('fw=6.06');
+  await detectMotor(c, horse.roles.drive, await c.getFirmwareVersion(), () => {});
+  const res = await writeDriveSettings(c, horse.roles.drive, { invert: false, pulses: null }, quiet);
+  assert.equal(res.mc.get('l_current_max'), 65);
+  assert.equal(res.mc.get('l_current_min'), -70);
+  assert.equal(res.mc.get('motor_type'), 2);
+  assert.equal(res.app.get('app_to_use'), 3);
+  assert.equal(res.app.get('uavcan_raw_mode'), 2);
 });
