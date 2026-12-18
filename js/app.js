@@ -1,14 +1,22 @@
-// Milestone 1: connect over Bluetooth, show firmware version + controller name.
+// TreadX controller setup — screens and flow.
 
 import { WebBleTransport } from './transport/ble-web.js';
 import { DemoTransport } from './transport/demo.js';
 import { VescClient, VescTimeoutError } from './vesc/client.js';
+import { UnsupportedConfigError, supportedFirmware } from './vesc/config.js';
+import { ROBOTS, KEY_MCCONF, KEY_APPCONF, describe } from './profiles.js';
+import {
+  SetupError, runActuator, detectMotor, hallsFound, spinReverse,
+  preparePpmReading, writeDriveSettings,
+} from './setup.js';
 
 const $ = (id) => document.getElementById(id);
-const DEMO = new URLSearchParams(location.search).has('demo');
+const params = new URLSearchParams(location.search);
+const DEMO = params.has('demo');
 const Transport = DEMO ? DemoTransport : WebBleTransport;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- staff log -------------------------------------------------------------
+// ---- staff log -----------------------------------------------------------------
 const logEl = $('log');
 function log(msg) {
   const t = new Date().toLocaleTimeString();
@@ -17,84 +25,92 @@ function log(msg) {
   console.log('[setup]', msg);
 }
 
-// ---- screens ---------------------------------------------------------------
-function show(name) {
-  for (const s of document.querySelectorAll('.screen')) s.hidden = s.id !== `screen-${name}`;
+// ---- rendering -----------------------------------------------------------------
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+let screenId = 0; // bumps on every screen change, so loops know when to stop
+
+function render(html, handlers = {}) {
+  screenId++;
+  const view = $('view');
+  view.innerHTML = html;
+  for (const [id, fn] of Object.entries(handlers)) {
+    const el = view.querySelector(`#${id}`);
+    if (el) el.addEventListener('click', fn);
+  }
+  window.scrollTo(0, 0);
+  return screenId;
 }
-function busy(text) {
-  $('busy-text').textContent = text;
-  show('busy');
+
+function busy(text, sub = '') {
+  render(`<div class="spinner"></div><p class="center">${esc(text)}</p>${sub ? `<p class="hint center">${esc(sub)}</p>` : ''}`);
 }
-function fail(text) {
-  $('error-text').textContent = text;
-  show('error');
+
+function settingsTable(mc, app, keysMc = KEY_MCCONF, keysApp = KEY_APPCONF) {
+  const rows = [];
+  for (const k of keysMc) if (mc?.has(k)) rows.push(describe(k, mc.get(k)));
+  for (const k of keysApp) if (app?.has(k)) rows.push(describe(k, app.get(k)));
+  return `<table class="settings">${rows.map(([l, v]) => `<tr><td>${esc(l)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`;
 }
+
+// ---- connection state ------------------------------------------------------------
+const S = { transport: null, client: null, fw: null, deviceName: '', robot: null, role: null };
+let disconnecting = false;
 
 const isIOS =
   /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-// ---- connection ------------------------------------------------------------
-let transport = null;
-let client = null;
-let disconnecting = false;
-
 async function connect(showAll) {
-  transport = new Transport({ log });
-  client = new VescClient(transport, { log });
-  transport.onDisconnect = () => {
-    client?.abortAll();
-    if (!disconnecting) fail('The Bluetooth connection was lost. Check the controller still has power, move closer, and try again.');
+  S.transport = new Transport({ log });
+  S.client = new VescClient(S.transport, { log });
+  S.transport.onDisconnect = () => {
+    S.client?.abortAll();
+    if (!disconnecting) {
+      showError('The Bluetooth connection was lost. Check the controller still has power, move closer, and connect again.', showStart);
+    }
   };
-
   try {
     busy('Pick your controller from the list…');
-    const { deviceName } = await transport.connect({ showAll });
+    const { deviceName } = await S.transport.connect({ showAll });
     busy('Talking to the controller…');
-    const fw = await client.getFirmwareVersion();
-    log(`Firmware ${fw.version}, hardware "${fw.hwName}", ID ${fw.uuid ?? '?'}` + (fw.fwName ? `, build "${fw.fwName}"` : ''));
-    showConnected(deviceName, fw);
+    S.fw = await S.client.getFirmwareVersion();
+    S.deviceName = deviceName;
+    log(`Firmware ${S.fw.version}, hardware "${S.fw.hwName}", ID ${S.fw.uuid ?? '?'}` + (S.fw.fwName ? `, build "${S.fw.fwName}"` : ''));
+    showHome();
   } catch (e) {
     log(`Error: ${e.name}: ${e.message}`);
     await safeDisconnect();
     const msg = friendlyError(e);
-    if (msg) fail(msg);
-    else show('start'); // user just closed the picker
+    if (msg) showError(msg, showStart);
+    else showStart(); // user just closed the picker
   }
-}
-
-function showConnected(deviceName, fw) {
-  $('f-hw').textContent = fw.hwName || 'Unknown';
-  $('f-fw').textContent = fw.version;
-  $('f-ble').textContent = deviceName;
-  $('f-uuid').textContent = fw.uuid || '—';
-  const warn = $('fw-warning');
-  warn.hidden = fw.known;
-  warn.textContent = fw.known
-    ? ''
-    : `Firmware ${fw.version} hasn't been tested with this app yet. Setup will not be able to change settings on this controller. Please contact TreadX.`;
-  show('connected');
 }
 
 async function safeDisconnect() {
   disconnecting = true;
   try {
-    await transport?.disconnect();
+    await S.transport?.disconnect();
   } catch (e) {
     log(`Disconnect: ${e.message}`);
   }
-  client?.abortAll();
+  S.client?.abortAll();
   disconnecting = false;
 }
 
 // Turn technical errors into plain language. Returns null for "user cancelled".
 function friendlyError(e) {
+  if (e instanceof SetupError) {
+    if (e.detail) log(e.detail);
+    return e.message;
+  }
+  if (e instanceof UnsupportedConfigError) {
+    return "This controller's firmware isn't supported by the setup app yet, so nothing was changed. Please contact TreadX.";
+  }
   if (e instanceof VescTimeoutError) {
-    return "Bluetooth connected, but the controller didn't answer. Check the controller is powered on and the Bluetooth module is plugged in firmly, then try again.";
+    return "The controller stopped answering. Check it still has power and the Bluetooth module is plugged in firmly, then try again.";
   }
   switch (e.name) {
     case 'NotFoundError':
-      // Chrome uses this both for "user closed the picker" and "no devices".
       if (/cancel/i.test(e.message)) return null;
       if (/service/i.test(e.message)) return "That device isn't a motor controller Bluetooth module. Try again and pick a different one.";
       return null;
@@ -102,49 +118,436 @@ function friendlyError(e) {
     case 'SecurityError':
       return 'Bluetooth permission was refused. Allow Bluetooth for this page in your browser settings, then try again.';
     case 'NetworkError':
-      return "Couldn't connect to the controller. Move the phone closer, make sure nothing else (like VESC Tool) is connected to it, and try again.";
+      return "Couldn't reach the controller. Move the phone closer, make sure nothing else (like VESC Tool) is connected to it, and try again.";
     case 'NotSupportedError':
       return "This phone's browser doesn't support the controller's Bluetooth. Use Chrome on Android or Bluefy on iPhone.";
     default:
-      return `Couldn't connect: ${e.message}`;
+      return `Something went wrong: ${e.message}`;
   }
 }
 
-// ---- wiring ----------------------------------------------------------------
-$('connect').addEventListener('click', () => connect(false));
-$('connect-all').addEventListener('click', () => connect(true));
-$('continue-anyway').addEventListener('click', () => show('start'));
-$('retry').addEventListener('click', () => show('start'));
-$('disconnect').addEventListener('click', async () => {
-  await safeDisconnect();
-  log('Disconnected');
-  show('start');
-});
-$('copy-link').addEventListener('click', async (ev) => {
+// Run a step; on failure show a plain-language error with a way back.
+async function guarded(fn, back = showHome) {
   try {
-    await navigator.clipboard.writeText(location.href);
-    ev.target.textContent = 'Link copied ✓';
-  } catch {
-    prompt('Copy this link:', location.href);
+    await fn();
+  } catch (e) {
+    log(`Error: ${e.name}: ${e.message}`);
+    if (!S.transport?.connected) return; // disconnect handler already showed a message
+    showError(friendlyError(e) || 'Cancelled.', back);
   }
-});
+}
 
+// ---- screens: getting connected ------------------------------------------------------
+function showNoBle(reason) {
+  if (reason === 'off') {
+    render(`
+      <h1>Bluetooth is off</h1>
+      <p>Turn on Bluetooth in your phone's settings, then tap below.</p>
+      <button class="btn primary big" id="again">Try again</button>
+      <button class="btn link" id="anyway">Bluetooth is on — continue anyway</button>`,
+    { again: () => location.reload(), anyway: showStart });
+    return;
+  }
+  if (isIOS) {
+    render(`
+      <h1>This browser can't use Bluetooth</h1>
+      <p>On iPhone, open this page in the free <b>Bluefy</b> app.</p>
+      <a class="btn primary" href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055">1. Get Bluefy</a>
+      <button class="btn" id="copy">2. Copy link for Bluefy</button>
+      <p class="hint">Open Bluefy, tap the address bar, paste, and go.</p>`,
+    {
+      copy: async (ev) => {
+        try {
+          await navigator.clipboard.writeText(location.href);
+          ev.target.textContent = 'Link copied ✓';
+        } catch {
+          prompt('Copy this link:', location.href);
+        }
+      },
+    });
+  } else {
+    render(`<h1>This browser can't use Bluetooth</h1><p>Please open this page in <b>Chrome</b> on an Android phone.</p>`);
+  }
+}
+
+function showStart() {
+  render(`
+    <h1>Connect to the controller</h1>
+    <ol class="steps">
+      <li>Turn on power to the controller.</li>
+      <li>If it has a separate Bluetooth module, plug it in.</li>
+      <li>Tap <b>Connect</b> and pick the controller from the list.</li>
+    </ol>
+    <button class="btn primary big" id="connect">Connect</button>
+    <button class="btn link" id="all">My controller isn't in the list</button>`,
+  { connect: () => connect(false), all: () => connect(true) });
+}
+
+function showError(text, back) {
+  render(`
+    <div class="result bad">Something went wrong</div>
+    <p class="center">${esc(text)}</p>
+    <button class="btn primary big" id="back">OK</button>`,
+  { back: () => (S.transport?.connected ? back() : showStart()) });
+}
+
+// ---- screens: menu -------------------------------------------------------------------
+function showHome() {
+  const fw = S.fw;
+  const supported = fw.known;
+  render(`
+    <div class="card">
+      <div class="hint">Connected to</div>
+      <div style="font-size:22px;font-weight:700">${esc(fw.hwName || 'Controller')}</div>
+      <div class="hint">Firmware ${esc(fw.version)} · ${esc(S.deviceName)}</div>
+    </div>
+    ${supported ? `
+      <h1>Which robot is this for?</h1>
+      ${ROBOTS.map((r) => `<button class="btn choice" id="robot-${r.id}">${esc(r.name)}</button>`).join('')}
+    ` : `
+      <p class="warn">Firmware ${esc(fw.version)} isn't supported by this app yet, so it can't change settings on this controller.
+      Supported: ${supportedFirmware().join(', ')}. Please contact TreadX.</p>`}
+    <button class="btn link" id="save">Save settings from this controller (staff)</button>
+    <button class="btn" id="disc">Disconnect</button>`,
+  {
+    ...Object.fromEntries(ROBOTS.map((r) => [`robot-${r.id}`, () => showRole(r)])),
+    save: () => guarded(showSaveSettings),
+    disc: async () => {
+      await safeDisconnect();
+      log('Disconnected');
+      showStart();
+    },
+  });
+}
+
+function showRole(robot) {
+  S.robot = robot;
+  const roles = Object.entries(robot.roles);
+  render(`
+    <h1>What does this controller run?</h1>
+    <p class="sub">${esc(robot.name)}</p>
+    ${roles.map(([id, r]) => `<button class="btn choice" id="role-${id}">${esc(r.name)}
+      <small>${r.kind === 'drive' ? 'Moves the tracks. Has motor sensors.' : 'Raises and lowers the blade. Brushed motor.'}</small></button>`).join('')}
+    <button class="btn link" id="back">Back</button>`,
+  {
+    ...Object.fromEntries(roles.map(([id, r]) => [`role-${id}`, () => {
+      S.role = r;
+      if (r.kind === 'drive') showDriveSafety();
+      else showActuatorConfirm();
+    }])),
+    back: showHome,
+  });
+}
+
+// ---- progress + done -------------------------------------------------------------------
+function progressScreen(title, steps) {
+  render(`<h1>${esc(title)}</h1><ul class="progress" id="prog">${steps.map((s, i) =>
+    `<li class="todo" data-i="${i}"><span class="s">•</span>${esc(s)}</li>`).join('')}</ul>`);
+  let current = -1;
+  return (label) => {
+    const items = [...document.querySelectorAll('#prog li')];
+    const idx = steps.indexOf(label);
+    if (idx < 0) return;
+    for (let i = 0; i < items.length; i++) {
+      const li = items[i];
+      const s = li.querySelector('.s');
+      if (i < idx || (i === idx && i === items.length - 1)) { li.className = 'done'; s.textContent = '✓'; }
+      else if (i === idx) { li.className = 'active'; s.innerHTML = '<span class="mini-spin"></span>'; }
+    }
+    current = idx;
+    return current;
+  };
+}
+
+function showDone(mc, app, keysMc, keysApp) {
+  render(`
+    <div class="result ok">Done ✓</div>
+    <p class="center">The controller is set up and the settings were checked.</p>
+    <div class="card">${settingsTable(mc, app, keysMc, keysApp)}</div>
+    <button class="btn primary big" id="next">Set up another controller</button>
+    <button class="btn link" id="menu">Back to menu</button>`,
+  {
+    next: async () => {
+      await safeDisconnect();
+      showStart();
+    },
+    menu: showHome,
+  });
+}
+
+// ---- Linear actuator --------------------------------------------------------------------
+function showActuatorConfirm() {
+  render(`
+    <h1>Linear actuator</h1>
+    <p>This will set:</p>
+    <ul class="steps">
+      <li>Motor type: <b>DC (brushed)</b></li>
+      <li>Remote input: <b>PPM</b>, control type <b>Duty cycle</b></li>
+      <li>UAVCAN raw throttle mode: <b>Duty cycle</b></li>
+    </ul>
+    <p class="hint">Ramping times, current limits and everything else are left as they are. The motor will not move.</p>
+    <button class="btn primary big" id="go">Start setup</button>
+    <button class="btn link" id="back">Back</button>`,
+  {
+    go: () => guarded(async () => {
+      const steps = ['Saving motor settings', 'Saving remote settings', 'Checked ✓'];
+      const step = progressScreen('Setting up…', steps);
+      const { mc, app } = await runActuator(S.client, S.role, { step, log });
+      await sleep(400);
+      showDone(mc, app, ['motor_type', 'l_current_max', 'l_current_min'],
+        ['app_to_use', 'uavcan_raw_mode', 'app_ppm_conf.ctrl_type', 'app_ppm_conf.ramp_time_pos', 'app_ppm_conf.ramp_time_neg']);
+    }),
+    back: () => showRole(S.robot),
+  });
+}
+
+// ---- Drive motor ------------------------------------------------------------------------
+const drive = { invert: false, invertBefore: 0, pulses: null };
+
+function showDriveSafety() {
+  render(`
+    <div class="danger"><span class="icon">⚠️</span>
+      The motor is about to spin. Make sure the robot is lifted or the tracks are clear.</div>
+    <p class="hint">Next: the app detects the motor. It will make noises and spin for up to a minute.</p>
+    <button class="btn primary big" id="ok">OK — it's clear</button>
+    <button class="btn link" id="cancel">Cancel</button>`,
+  { ok: runDetection, cancel: () => showRole(S.robot) });
+}
+
+function runDetection() {
+  guarded(async () => {
+    const id = render(`
+      <div class="spinner"></div>
+      <h1 class="center">Detecting the motor…</h1>
+      <p class="center">Keep clear. The motor will make noises and spin.</p>
+      <p class="timer" id="t">0 s</p>`);
+    const t0 = Date.now();
+    const timer = setInterval(() => {
+      if (screenId !== id) return clearInterval(timer);
+      const el = $('t');
+      if (el) el.textContent = `${Math.round((Date.now() - t0) / 1000)} s`;
+    }, 1000);
+    try {
+      const mc = await detectMotor(S.client, S.role, S.fw, log);
+      drive.invertBefore = mc.get('m_invert_direction');
+      showHallResult(hallsFound(mc));
+    } finally {
+      clearInterval(timer);
+    }
+  }, showHome);
+}
+
+function showHallResult(ok) {
+  if (ok) {
+    render(`
+      <div class="result ok">✓ Motor sensors found</div>
+      <p class="center">Motor detection worked and the Hall sensors were found.</p>
+      <button class="btn primary big" id="next">Next</button>`,
+    { next: showDirectionIntro });
+  } else {
+    render(`
+      <div class="result bad">✗ Motor sensors not found</div>
+      <p>The motor turned, but its position sensors (Hall sensors) didn't answer.</p>
+      <p>Check the small sensor plug (5 or 6 thin wires) between the motor and the controller is pushed in all the way, then try again.</p>
+      <p class="hint">Nothing else was changed.</p>
+      <button class="btn primary big" id="again">Try again</button>
+      <button class="btn link" id="menu">Back to menu</button>`,
+    { again: showDriveSafety, menu: showHome });
+  }
+}
+
+function showDirectionIntro() {
+  render(`
+    <h1>Direction check</h1>
+    <p>The track will move for about 1 second. Watch which way it goes.</p>
+    <button class="btn primary big" id="spin">Spin the motor</button>`,
+  { spin: doSpin });
+}
+
+function doSpin() {
+  guarded(async () => {
+    busy('Spinning…', 'Watch the track.');
+    await spinReverse(S.client, S.role, log);
+    render(`
+      <h1>Did the track move FORWARD?</h1>
+      <div class="row2">
+        <button class="btn big big-yes" id="yes">Yes</button>
+        <button class="btn big big-no" id="no">No</button>
+      </div>
+      <button class="btn link" id="again">I didn't see — spin again</button>`,
+    {
+      // As dictated: reverse spin moved the track forward → leave direction; otherwise invert.
+      yes: () => { drive.invert = !!drive.invertBefore; log('Direction: forward → leave as is'); showJoystick(); },
+      no: () => { drive.invert = !drive.invertBefore; log('Direction: not forward → flip'); showJoystick(); },
+      again: doSpin,
+    });
+  }, showHome);
+}
+
+// ---- joystick calibration ----
+function showJoystick() {
+  guarded(async () => {
+    busy('Getting ready to read the remote…');
+    await preparePpmReading(S.client, log);
+    joystickRange();
+  }, showHome);
+}
+
+function joystickScreen(title, text, buttonLabel) {
+  return render(`
+    <h1>${esc(title)}</h1>
+    <p>${text}</p>
+    <div class="gauge"><div class="range" id="rng"></div><div class="mid"></div><div class="needle" id="ndl"></div></div>
+    <div class="readout">
+      <div><b id="vmin">–</b><span>min</span></div>
+      <div><b id="vnow">–</b><span>now</span></div>
+      <div><b id="vmax">–</b><span>max</span></div>
+    </div>
+    <p class="warn" id="nosig" hidden>No signal from the remote. Make sure the remote is on and its receiver is plugged into the controller.</p>
+    <button class="btn primary big" id="next" disabled>${esc(buttonLabel)}</button>
+    <button class="btn link" id="cancel">Cancel</button>`,
+  { cancel: showHome });
+}
+
+const LO = 0.7, HI = 2.3; // gauge scale, ms
+const pct = (ms) => `${Math.max(0, Math.min(100, ((ms - LO) / (HI - LO)) * 100))}%`;
+const fmt = (ms) => `${ms.toFixed(3)}`;
+
+// Poll the remote input while this screen is showing. onSample(pulseMs) per reading.
+async function pollPpm(id, onSample) {
+  let misses = 0;
+  while (screenId === id && S.transport?.connected) {
+    try {
+      const { pulseMs } = await S.client.getDecodedPpm();
+      if (screenId !== id) break;
+      const valid = pulseMs > 0.5 && pulseMs < 2.6;
+      $('nosig').hidden = valid;
+      if (valid) {
+        $('ndl').style.left = pct(pulseMs);
+        $('vnow').textContent = fmt(pulseMs);
+        onSample(pulseMs);
+      }
+      misses = 0;
+    } catch (e) {
+      if (++misses > 5) throw e;
+    }
+    await sleep(60);
+  }
+}
+
+function joystickRange() {
+  const id = joystickScreen(
+    'Calibrate the drive joystick',
+    'Turn on the remote. Move the <b>drive stick</b> all the way forward and all the way back, a few times.',
+    'Done moving the stick',
+  );
+  let min = Infinity, max = -Infinity;
+  $('next').addEventListener('click', () => joystickCenter(min, max));
+  guarded(() => pollPpm(id, (ms) => {
+    min = Math.min(min, ms);
+    max = Math.max(max, ms);
+    $('vmin').textContent = fmt(min);
+    $('vmax').textContent = fmt(max);
+    $('rng').style.left = pct(min);
+    $('rng').style.width = `calc(${pct(max)} - ${pct(min)})`;
+    $('next').disabled = max - min < 0.6; // full throw both ways is ~1 ms; one way only is ~0.5
+  }), showHome);
+}
+
+function joystickCenter(min, max) {
+  const id = joystickScreen(
+    'Let go of the stick',
+    'Let the drive stick spring back to the middle, then tap the button.',
+    'The stick is in the middle',
+  );
+  $('vmin').textContent = fmt(min);
+  $('vmax').textContent = fmt(max);
+  $('rng').style.left = pct(min);
+  $('rng').style.width = `calc(${pct(max)} - ${pct(min)})`;
+  const recent = [];
+  $('next').addEventListener('click', () => {
+    const center = recent.reduce((a, b) => a + b, 0) / recent.length;
+    const margin = (max - min) * 0.15;
+    if (!(center > min + margin && center < max - margin)) {
+      showError("The stick didn't seem to be in the middle. Let go of the stick and try the joystick step again.", joystickRange);
+      return;
+    }
+    drive.pulses = { min, center, max };
+    log(`Joystick: min ${fmt(min)} center ${fmt(center)} max ${fmt(max)} ms`);
+    saveDrive();
+  });
+  guarded(() => pollPpm(id, (ms) => {
+    recent.push(ms);
+    if (recent.length > 10) recent.shift();
+    // Only allow capture once the stick has been still for ~10 readings.
+    $('next').disabled = recent.length < 10 || Math.max(...recent) - Math.min(...recent) > 0.03;
+  }), showHome);
+}
+
+function saveDrive() {
+  guarded(async () => {
+    const steps = ['Saving motor settings', 'Saving remote settings', 'Checked ✓'];
+    const step = progressScreen('Saving settings…', steps);
+    const { mc, app } = await writeDriveSettings(S.client, S.role, drive, { step, log });
+    await sleep(400);
+    showDone(mc, app);
+  }, showHome);
+}
+
+// ---- staff: save settings from this controller ------------------------------------------------
+async function showSaveSettings() {
+  busy('Reading settings…');
+  const mc = await S.client.getMcconf();
+  const app = await S.client.getAppconf();
+  const record = {
+    savedAt: new Date().toISOString(),
+    controller: S.fw.hwName,
+    firmware: S.fw.version,
+    controllerId: S.fw.uuid,
+    bluetoothName: S.deviceName,
+    mcconf: mc.toObject(),
+    appconf: app.toObject(),
+  };
+  const all = JSON.parse(localStorage.getItem('savedControllers') || '[]');
+  all.push(record);
+  localStorage.setItem('savedControllers', JSON.stringify(all.slice(-20)));
+  log(`Saved settings (${Object.keys(record.mcconf).length} motor + ${Object.keys(record.appconf).length} app values)`);
+
+  const fileName = `vesc-${(S.fw.hwName || 'controller').replace(/\W+/g, '_')}-${record.savedAt.slice(0, 10)}.json`;
+  render(`
+    <div class="result ok">Saved ✓</div>
+    <p class="center">Settings read from this controller and saved on this phone.</p>
+    <div class="card">${settingsTable(mc, app)}</div>
+    <button class="btn primary" id="dl">Download / share file</button>
+    <button class="btn link" id="back">Back</button>`,
+  {
+    dl: async () => {
+      const blob = new Blob([JSON.stringify(record, null, 2)], { type: 'application/json' });
+      const file = new File([blob], fileName, { type: 'application/json' });
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: fileName });
+          return;
+        } catch {
+          /* fall back to download */
+        }
+      }
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fileName;
+      a.click();
+    },
+    back: showHome,
+  });
+}
+
+// ---- start --------------------------------------------------------------------------------------
 async function init() {
   if (DEMO) $('demo-badge').hidden = false;
   log(`App start. ${DEMO ? 'Demo mode. ' : ''}${navigator.userAgent}`);
-
-  if (!DEMO && !('bluetooth' in navigator)) {
-    $('no-ble-ios').hidden = !isIOS;
-    $('no-ble-other').hidden = isIOS;
-    show('no-ble');
-    return;
-  }
-  if (!(await Transport.isAvailable())) {
-    $('no-ble-off').hidden = false;
-    show('no-ble');
-    return;
-  }
-  show('start');
+  if (!DEMO && !('bluetooth' in navigator)) return showNoBle('missing');
+  if (!(await Transport.isAvailable())) return showNoBle('off');
+  showStart();
 }
 
 if ('serviceWorker' in navigator && !DEMO) {

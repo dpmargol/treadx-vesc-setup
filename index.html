@@ -18,66 +18,8 @@
   </header>
 
   <main>
-    <!-- Checking Bluetooth -->
-    <section id="screen-loading" class="screen">
+    <section id="view" class="screen">
       <div class="spinner"></div>
-    </section>
-
-    <!-- Browser has no Web Bluetooth -->
-    <section id="screen-no-ble" class="screen" hidden>
-      <h1>This browser can't use Bluetooth</h1>
-      <div id="no-ble-ios" hidden>
-        <p>On iPhone, open this page in the free <b>Bluefy</b> app.</p>
-        <a class="btn primary" href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055">1. Get Bluefy</a>
-        <button class="btn" id="copy-link">2. Copy link for Bluefy</button>
-        <p class="hint">Open Bluefy, tap the address bar, paste, and go.</p>
-      </div>
-      <div id="no-ble-other" hidden>
-        <p>Please open this page in <b>Chrome</b> on an Android phone.</p>
-      </div>
-      <div id="no-ble-off" hidden>
-        <p>Bluetooth looks turned off. Turn it on in your phone's settings, then tap below.</p>
-        <button class="btn primary" onclick="location.reload()">Try again</button>
-        <button class="btn link" id="continue-anyway">Bluetooth is on — continue anyway</button>
-      </div>
-    </section>
-
-    <!-- Ready to connect -->
-    <section id="screen-start" class="screen" hidden>
-      <h1>Connect to the controller</h1>
-      <ol class="steps">
-        <li>Turn on power to the controller.</li>
-        <li>If it has a separate Bluetooth module, plug it in.</li>
-        <li>Tap <b>Connect</b> and pick the controller from the list.</li>
-      </ol>
-      <button class="btn primary big" id="connect">Connect</button>
-      <button class="btn link" id="connect-all">My controller isn't in the list</button>
-    </section>
-
-    <!-- Connecting -->
-    <section id="screen-busy" class="screen" hidden>
-      <div class="spinner"></div>
-      <p id="busy-text" class="center">Connecting…</p>
-    </section>
-
-    <!-- Connected -->
-    <section id="screen-connected" class="screen" hidden>
-      <div class="result ok">✓ Connected</div>
-      <dl class="facts">
-        <dt>Controller</dt><dd id="f-hw"></dd>
-        <dt>Firmware</dt><dd id="f-fw"></dd>
-        <dt>Bluetooth name</dt><dd id="f-ble"></dd>
-        <dt>Controller ID</dt><dd id="f-uuid" class="mono"></dd>
-      </dl>
-      <p id="fw-warning" class="warn" hidden></p>
-      <button class="btn big" id="disconnect">Disconnect</button>
-    </section>
-
-    <!-- Error -->
-    <section id="screen-error" class="screen" hidden>
-      <div class="result bad">Something went wrong</div>
-      <p id="error-text" class="center"></p>
-      <button class="btn primary big" id="retry">Try again</button>
     </section>
 
     <details class="log">

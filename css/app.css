@@ -64,3 +64,31 @@ h1 { font-size: 26px; line-height: 1.2; margin: 8px 0 18px; }
 .log { margin-top: 40px; color: var(--muted); font-size: 14px; }
 .log summary { cursor: pointer; padding: 6px 0; }
 .log pre { white-space: pre-wrap; word-break: break-all; background: #0a1017; padding: 10px; border-radius: 8px; max-height: 300px; overflow: auto; }
+
+/* ---- setup flow ---- */
+.sub { color: var(--muted); margin: -10px 0 6px; }
+.card { background: var(--panel); border-radius: var(--radius); padding: 14px 16px; }
+.choice { text-align: left; font-size: 21px; padding: 20px; }
+.choice small { display: block; font-weight: 400; color: var(--muted); font-size: 15px; margin-top: 4px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.danger { background: rgba(255, 90, 90, .12); border: 2px solid var(--bad); border-radius: var(--radius); padding: 16px; font-size: 20px; font-weight: 600; }
+.danger .icon { font-size: 40px; display: block; text-align: center; }
+.big-yes { background: var(--ok); border-color: var(--ok); color: #062; }
+.big-no { background: var(--bad); border-color: var(--bad); color: #300; }
+.progress { list-style: none; padding: 0; margin: 0; }
+.progress li { padding: 10px 0; font-size: 19px; display: flex; gap: 10px; align-items: center; }
+.progress li .s { width: 26px; text-align: center; }
+.progress li.todo { color: var(--muted); }
+.progress li.done .s { color: var(--ok); }
+.mini-spin { display: inline-block; width: 18px; height: 18px; border: 3px solid #2c3b4c; border-top-color: var(--accent); border-radius: 50%; animation: spin .9s linear infinite; }
+.settings { width: 100%; border-collapse: collapse; font-size: 16px; }
+.settings td { padding: 7px 4px; border-bottom: 1px solid #243140; }
+.settings td:last-child { text-align: right; font-weight: 600; }
+.gauge { position: relative; height: 54px; background: #0a1017; border-radius: 12px; overflow: hidden; }
+.gauge .range { position: absolute; top: 0; bottom: 0; background: rgba(255, 122, 26, .25); }
+.gauge .needle { position: absolute; top: 0; bottom: 0; width: 6px; margin-left: -3px; background: var(--accent); border-radius: 3px; transition: left .05s linear; }
+.gauge .mid { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #2c3b4c; }
+.readout { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; gap: 6px; }
+.readout b { display: block; font-size: 22px; }
+.readout span { color: var(--muted); font-size: 14px; }
+.timer { text-align: center; color: var(--muted); }

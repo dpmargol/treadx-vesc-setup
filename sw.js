@@ -1,6 +1,6 @@
 // Offline support. Network-first so a new deploy is picked up straight away;
 // the cache is only used when there is no signal (e.g. in a barn or field).
-const CACHE = 'treadx-setup-v1';
+const CACHE = 'treadx-setup-v2';
 const SHELL = [
   './',
   'index.html',
@@ -9,6 +9,10 @@ const SHELL = [
   'js/vesc/packet.js',
   'js/vesc/commands.js',
   'js/vesc/client.js',
+  'js/vesc/config.js',
+  'js/vesc/layouts.js',
+  'js/profiles.js',
+  'js/setup.js',
   'js/transport/ble-web.js',
   'js/transport/demo.js',
   'manifest.webmanifest',
