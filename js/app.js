@@ -6,7 +6,7 @@ import { VescClient, VescTimeoutError } from './vesc/client.js';
 import { UnsupportedConfigError, supportedFirmware } from './vesc/config.js';
 import { ROBOTS, KEY_MCCONF, KEY_APPCONF, describe } from './profiles.js';
 import {
-  SetupError, runSettingsOnly, detectMotor, hallsFound, spinReverse,
+  SetupError, runSettingsOnly, detectMotor, hallsFound, spinMotor, setInvert,
   preparePpmReading, writeDriveSettings,
 } from './setup.js';
 
@@ -306,7 +306,7 @@ function showSettingsConfirm() {
 }
 
 // ---- Drive motor ------------------------------------------------------------------------
-const drive = { invert: false, invertBefore: 0, pulses: null };
+const drive = { invert: false, pulses: null };
 
 function showDriveSafety() {
   render(`
@@ -336,7 +336,7 @@ function runDetection() {
     }, 1000);
     try {
       const mc = await detectMotor(S.client, S.role, S.fw, log);
-      drive.invertBefore = mc.get('m_invert_direction');
+      drive.invert = !!mc.get('m_invert_direction');
       if (S.role.requireHalls) showHallResult(hallsFound(mc));
       else showDirectionIntro();
     } finally {
@@ -364,32 +364,59 @@ function showHallResult(ok) {
   }
 }
 
+// Direction screen, like VESC Tool's: Reverse / Forward test buttons. Pressing
+// REVERSE should make the robot drive FORWARD (as dictated). If not, flip the
+// direction (saved to the controller straight away) and test again.
 function showDirectionIntro() {
-  render(`
+  const id = render(`
     <h1>Direction check</h1>
-    <p>The motor will turn for about 1 second. Watch which way the robot would move.</p>
-    <button class="btn primary big" id="spin">Spin the motor</button>`,
-  { spin: doSpin });
-}
-
-function doSpin() {
-  guarded(async () => {
-    busy('Spinning…', 'Watch which way it moves.');
-    await spinReverse(S.client, S.role, log);
-    render(`
-      <h1>Did it move FORWARD?</h1>
+    <p>Tap <b>Reverse</b>. The motor turns for about 1 second.<br>It should make the robot drive <b>FORWARD</b>.</p>
+    <div class="row2">
+      <button class="btn big" id="rev">◀ Reverse</button>
+      <button class="btn big" id="fwd">Forward ▶</button>
+    </div>
+    <p class="hint center" id="dirstate"></p>
+    <div class="card" id="ask" hidden>
+      <p style="margin-top:0"><b>Did it drive FORWARD?</b></p>
       <div class="row2">
         <button class="btn big big-yes" id="yes">Yes</button>
-        <button class="btn big big-no" id="no">No</button>
+        <button class="btn big big-no" id="flip">No, flip</button>
       </div>
-      <button class="btn link" id="again">I didn't see — spin again</button>`,
-    {
-      // As dictated: reverse spin moved the track forward → leave direction; otherwise invert.
-      yes: () => { drive.invert = !!drive.invertBefore; log('Direction: forward → leave as is'); afterDirection(); },
-      no: () => { drive.invert = !drive.invertBefore; log('Direction: not forward → flip'); afterDirection(); },
-      again: doSpin,
-    });
+    </div>`);
+  const buttons = ['rev', 'fwd', 'yes', 'flip'].map($);
+  const lock = (on) => buttons.forEach((b) => { b.disabled = on; });
+  const state = (extra = '') => {
+    $('dirstate').textContent = `Direction: ${drive.invert ? 'flipped' : 'normal'}${extra ? ` — ${extra}` : ''}`;
+  };
+  state();
+
+  const spin = (dir) => guarded(async () => {
+    lock(true);
+    state(dir < 0 ? 'spinning in reverse…' : 'spinning forward…');
+    try {
+      await spinMotor(S.client, S.role, dir, log);
+    } finally {
+      if (screenId === id) { lock(false); state(); }
+    }
+    if (dir < 0 && screenId === id) $('ask').hidden = false;
   }, showHome);
+
+  $('rev').addEventListener('click', () => spin(-1));
+  $('fwd').addEventListener('click', () => spin(1));
+  $('yes').addEventListener('click', () => {
+    log(`Direction confirmed (${drive.invert ? 'flipped' : 'normal'})`);
+    afterDirection();
+  });
+  $('flip').addEventListener('click', () => guarded(async () => {
+    lock(true);
+    state('saving…');
+    await setInvert(S.client, !drive.invert, log);
+    drive.invert = !drive.invert;
+    if (screenId !== id) return;
+    lock(false);
+    $('ask').hidden = true;
+    state('tap Reverse again to check');
+  }, showHome));
 }
 
 function afterDirection() {

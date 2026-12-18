@@ -96,16 +96,17 @@ function detectionMessage(code) {
   return `Motor detection failed. ${generic}`;
 }
 
-// Spin the motor briefly in reverse. The firmware stops the motor by itself if
-// commands stop arriving (app timeout), so keep re-sending while spinning.
-export async function spinReverse(client, role, log) {
+// Spin the motor briefly. dir = -1 reverse, +1 forward. The firmware stops the
+// motor by itself if commands stop arriving (app timeout), so keep re-sending.
+export async function spinMotor(client, role, dir, log) {
   const { duty, ms } = role.directionTest;
-  log(`Direction test: duty ${duty} for ${ms} ms`);
+  const d = Math.abs(duty) * (dir < 0 ? -1 : 1);
+  log(`Spin ${dir < 0 ? 'reverse' : 'forward'}: duty ${d} for ${ms} ms`);
   await client.disableAppOutput(ms + 3000);
   const end = Date.now() + ms;
   try {
     while (Date.now() < end) {
-      await client.setDuty(duty);
+      await client.setDuty(d);
       await sleep(100);
     }
   } finally {
@@ -114,6 +115,11 @@ export async function spinReverse(client, role, log) {
     await client.setCurrent(0).catch(() => {});
     await client.disableAppOutput(0).catch(() => {});
   }
+}
+
+// Save the motor direction now, so the next test spin uses it.
+export async function setInvert(client, invert, log) {
+  await writeAndVerify(client, 'mcconf', { m_invert_direction: invert ? 1 : 0 }, log);
 }
 
 // The servo/PPM decoder only runs while the PPM app is active. Turn it on with
