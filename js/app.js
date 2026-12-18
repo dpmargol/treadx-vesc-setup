@@ -65,6 +65,7 @@ async function connect(showAll) {
   S.client = new VescClient(S.transport, { log });
   S.transport.onDisconnect = () => {
     S.client?.abortAll();
+    setConn(null);
     if (!disconnecting) {
       showError('The Bluetooth connection was lost. Check the controller still has power, move closer, and connect again.', showStart);
     }
@@ -86,7 +87,15 @@ async function connect(showAll) {
   }
 }
 
+// Small "● connected" tag in the top bar, out of the way of the buttons.
+function setConn(text) {
+  const el = $('conn');
+  el.textContent = text || '';
+  el.hidden = !text;
+}
+
 async function safeDisconnect() {
+  setConn(null);
   disconnecting = true;
   try {
     await S.transport?.disconnect();
@@ -195,12 +204,8 @@ function showError(text, back) {
 function showHome() {
   const fw = S.fw;
   const supported = fw.known;
+  setConn(`${fw.hwName || 'Controller'} · ${fw.version}`);
   render(`
-    <div class="card">
-      <div class="hint">Connected to</div>
-      <div style="font-size:22px;font-weight:700">${esc(fw.hwName || 'Controller')}</div>
-      <div class="hint">Firmware ${esc(fw.version)} · ${esc(S.deviceName)}</div>
-    </div>
     ${supported ? `
       <h1>Which robot is this for?</h1>
       ${ROBOTS.map((r) => `<button class="btn choice" id="robot-${r.id}">${esc(r.name)}</button>`).join('')}
